@@ -27,11 +27,21 @@ func (Checker) Name() string { return tool }
 // Check implements check.Checker.
 func (Checker) Check(env check.Env) ([]check.Finding, error) {
 	var findings []check.Finding
-	fs, err := credentialsFile(env)
-	if err != nil {
-		return nil, err
+	// Keys work in the config file too, so both files are inspected.
+	for _, f := range []struct{ envVar, name string }{
+		{"AWS_SHARED_CREDENTIALS_FILE", "credentials"},
+		{"AWS_CONFIG_FILE", "config"},
+	} {
+		path := env.Getenv(f.envVar)
+		if path == "" {
+			path = env.Path(".aws", f.name)
+		}
+		fs, err := sharedFile(env, path)
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, fs...)
 	}
-	findings = append(findings, fs...)
 	findings = append(findings, ssoCache(env)...)
 	for _, d := range []string{"cli", "boto"} {
 		findings = append(findings, roleCache(env, env.Path(".aws", d, "cache"))...)
@@ -39,11 +49,8 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 	return findings, nil
 }
 
-func credentialsFile(env check.Env) ([]check.Finding, error) {
-	path := env.Getenv("AWS_SHARED_CREDENTIALS_FILE")
-	if path == "" {
-		path = env.Path(".aws", "credentials")
-	}
+// sharedFile inspects one of the shared INI files, credentials or config.
+func sharedFile(env check.Env, path string) ([]check.Finding, error) {
 	data, ok, err := check.ReadFile(path)
 	if err != nil || !ok {
 		return nil, err
@@ -92,8 +99,10 @@ func credentialsFile(env check.Env) ([]check.Finding, error) {
 			findings = append(findings, f)
 		}
 	}
-	if f := check.PermissionFinding(tool, path); f != nil {
-		findings = append(findings, *f)
+	if len(findings) > 0 {
+		if f := check.PermissionFinding(tool, path); f != nil {
+			findings = append(findings, *f)
+		}
 	}
 	return findings, nil
 }

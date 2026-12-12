@@ -71,5 +71,17 @@ func TestConfigDirFromEnv(t *testing.T) {
 	env := checktest.Env(t, "linux", map[string]string{"AZURE_CONFIG_DIR": "$HOME/repo/.azure"})
 	checktest.Write(t, env, "repo/.azure/msal_token_cache.json", `{"RefreshToken":{"k":{}}}`)
 	checktest.Write(t, env, ".azure/msal_token_cache.json", `{"RefreshToken":{"k":{}}}`)
-	checktest.Equal(t, checktest.IDs(t, New(), env), []string{"az.plaintext-token-cache repo/.azure/msal_token_cache.json"})
+	checktest.Write(t, env, ".azure/config", "[core]\nencrypt_token_cache = true\n")
+	checktest.Equal(t, checktest.IDs(t, New(), env), []string{
+		"az.plaintext-token-cache repo/.azure/msal_token_cache.json",
+		// The default dir is inspected too: it is what az uses elsewhere.
+		"az.plaintext-token-cache .azure/msal_token_cache.json",
+	})
+}
+
+func TestEncryptionCheckedPerDir(t *testing.T) {
+	env := checktest.Env(t, "darwin", map[string]string{"AZURE_CONFIG_DIR": "$HOME/repo/.azure"})
+	checktest.Write(t, env, "repo/.azure/config", "[core]\nencrypt_token_cache = true\n")
+	checktest.Write(t, env, ".azure/config", "[cloud]\nname = AzureCloud\n")
+	checktest.Equal(t, checktest.IDs(t, New(), env), []string{"az.token-cache-encryption-disabled .azure/config"})
 }

@@ -29,7 +29,8 @@ type kubeconfig struct {
 	Clusters []struct {
 		Name    string `yaml:"name"`
 		Cluster struct {
-			Server string `yaml:"server"`
+			Server                string `yaml:"server"`
+			InsecureSkipTLSVerify bool   `yaml:"insecure-skip-tls-verify"`
 		} `yaml:"cluster"`
 	} `yaml:"clusters"`
 	Contexts []struct {
@@ -106,6 +107,25 @@ func inspect(path string, kc *kubeconfig) []check.Finding {
 	}
 
 	var findings []check.Finding
+	for _, c := range kc.Clusters {
+		if !c.Cluster.InsecureSkipTLSVerify {
+			continue
+		}
+		f := check.Finding{
+			Tool:        tool,
+			ID:          "kube.insecure-skip-tls-verify",
+			Severity:    check.Medium,
+			Path:        path,
+			Detail:      fmt.Sprintf("cluster %q: TLS verification is off, so anyone on the path can impersonate the API server and capture your credentials", c.Name),
+			Remediation: "set certificate-authority-data to the cluster's CA and remove insecure-skip-tls-verify",
+		}
+		if isLoopback(c.Cluster.Server) {
+			f.Severity = check.Info
+			f.Detail = fmt.Sprintf("cluster %q: TLS verification is off (loopback server)", c.Name)
+			f.Remediation = ""
+		}
+		findings = append(findings, f)
+	}
 	for _, u := range kc.Users {
 		var kinds []string
 		if u.User.Token.Present() {

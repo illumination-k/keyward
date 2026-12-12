@@ -1,5 +1,5 @@
-// Command keyward audits credentials that developer CLIs (gh, aws, kubectl,
-// ssh, az, gcloud) leave on the local machine, and cleans them up.
+// Command keyward audits credentials that developer CLIs (gh, git, aws,
+// kubectl, ssh, az, gcloud) leave on the local machine, and cleans them up.
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 	"github.com/illumination-k/keyward/internal/checkers/az"
 	"github.com/illumination-k/keyward/internal/checkers/gcloud"
 	"github.com/illumination-k/keyward/internal/checkers/gh"
+	"github.com/illumination-k/keyward/internal/checkers/git"
 	"github.com/illumination-k/keyward/internal/checkers/kube"
 	"github.com/illumination-k/keyward/internal/checkers/ssh"
 	"github.com/illumination-k/keyward/internal/clean"
@@ -97,7 +98,7 @@ func (a *app) errorf(format string, args ...any) int {
 }
 
 func checkers() []check.Checker {
-	return []check.Checker{ssh.New(), aws.New(), az.New(), gcloud.New(), kube.New(), gh.New()}
+	return []check.Checker{ssh.New(), aws.New(), az.New(), gcloud.New(), kube.New(), gh.New(), git.New()}
 }
 
 func selectCheckers(only string) ([]check.Checker, error) {

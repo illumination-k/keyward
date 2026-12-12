@@ -3,6 +3,7 @@ package ssh
 import (
 	"encoding/binary"
 	"encoding/pem"
+	"slices"
 	"testing"
 
 	"github.com/illumination-k/keyward/internal/checktest"
@@ -70,4 +71,43 @@ func TestClassify(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConfigChecks(t *testing.T) {
+	env := checktest.Env(t, "linux", nil)
+	checktest.Write(t, env, ".ssh/config", `ForwardAgent yes
+Host bastion
+  ForwardAgent yes
+  StrictHostKeyChecking accept-new
+Host lab-*
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+Match host ci exec "true"
+  ForwardAgent yes
+Host *
+  StrictHostKeyChecking=off
+  ForwardAgent no
+Include extra
+`)
+	checktest.Write(t, env, ".ssh/extra", "Host *\n  UserKnownHostsFile /dev/null\n")
+
+	findings, err := New().Check(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range findings {
+		got = append(got, f.ID+" "+f.Severity.String()+" "+f.Path[len(env.Home)+1:])
+	}
+	slices.Sort(got)
+	checktest.Equal(t, got, []string{
+		"ssh.forward-agent medium .ssh/config:1",
+		"ssh.forward-agent low .ssh/config:3",
+		"ssh.host-key-checking-disabled low .ssh/config:6",
+		"ssh.known-hosts-discarded low .ssh/config:7",
+		"ssh.forward-agent low .ssh/config:9",
+		"ssh.host-key-checking-disabled medium .ssh/config:11",
+		// An Include inside "Host *" keeps that scope.
+		"ssh.known-hosts-discarded medium .ssh/extra:2",
+	})
 }
