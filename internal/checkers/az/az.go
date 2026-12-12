@@ -25,9 +25,26 @@ func New() Checker { return Checker{} }
 // Name implements check.Checker.
 func (Checker) Name() string { return tool }
 
-// Check implements check.Checker.
+// Check implements check.Checker. Besides $AZURE_CONFIG_DIR it always
+// inspects ~/.azure: a per-project config dir does not clean up the default
+// one, and a plain az run elsewhere still writes there.
 func (Checker) Check(env check.Env) ([]check.Finding, error) {
-	dir := env.DirFromEnv("AZURE_CONFIG_DIR", ".azure")
+	dirs := []string{env.Path(".azure")}
+	if d := env.Getenv("AZURE_CONFIG_DIR"); d != "" && filepath.Clean(d) != dirs[0] {
+		dirs = append([]string{d}, dirs...)
+	}
+	var findings []check.Finding
+	for _, dir := range dirs {
+		got, err := inspectDir(env, dir)
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, got...)
+	}
+	return findings, nil
+}
+
+func inspectDir(env check.Env, dir string) ([]check.Finding, error) {
 	if _, err := os.Stat(dir); err != nil {
 		return nil, nil
 	}

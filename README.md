@@ -2,10 +2,11 @@
 
 Audit and clean up the credentials that developer CLIs leave on your machine.
 
-Infostealers rarely break into anything: they copy the files that `gh`, `aws`,
-`kubectl`, `ssh`, `az` and `gcloud` keep in your home directory, and use the
+Infostealers rarely break into anything: they copy the files that `gh`, `git`,
+`aws`, `kubectl`, `ssh`, `az` and `gcloud` keep in your home directory, and use the
 long-lived tokens inside. keyward finds those files and tells you which ones
-are still dangerous. It reports where a credential is, what kind it is and
+are still dangerous, along with the settings that put them there in
+plaintext or expose them in transit. It reports where a credential is, what kind it is and
 when it expires — never its value.
 
 ## Usage
@@ -50,7 +51,9 @@ Deletion never follows symlinks and only removes regular files.
 | ------- | -- | -------- |
 | ssh     | `ssh.unencrypted-key`: private key without a passphrase (security-key `sk-` keys are exempt) | high |
 | ssh     | `ssh.unreferenced-key`: no `IdentityFile` (including `Include`d files) and not a default identity | low |
-| aws     | `aws.static-access-key`: long-lived access key in `~/.aws/credentials` | high |
+| ssh     | `ssh.forward-agent`: `ForwardAgent` enabled (medium for every host, low for specific hosts) | medium / low |
+| ssh     | `ssh.host-key-checking-disabled`, `ssh.known-hosts-discarded`: `StrictHostKeyChecking no`, `UserKnownHostsFile /dev/null` | medium / low |
+| aws     | `aws.static-access-key`: long-lived access key in `~/.aws/credentials` or `~/.aws/config` | high |
 | aws     | `aws.temporary-credentials`: unexpired session credentials in `~/.aws/credentials` | medium |
 | aws     | `aws.sso-refresh-token`: SSO refresh token whose client registration is still valid | medium |
 | aws     | `aws.cached-role-credentials`: unexpired assume-role credentials in `~/.aws/{cli,boto}/cache` | low |
@@ -64,12 +67,16 @@ Deletion never follows symlinks and only removes regular files.
 | kubectl | `kube.static-credential`: token, client key or password in kubeconfig | high |
 | kubectl | `kube.oidc-refresh-token`: `auth-provider: oidc` caching a refresh token | high |
 | kubectl | `kube.static-credential-local`: the same, used only for a loopback cluster | info |
+| kubectl | `kube.insecure-skip-tls-verify`: TLS verification off for a cluster (info for loopback) | medium |
 | gh      | `gh.plaintext-token`: token in `hosts.yml` instead of the keychain | high |
+| git     | `git.plaintext-credentials`: a non-empty `~/.git-credentials` (or the store helper's `--file`) | high |
+| git     | `git.credential-helper-store`: `credential.helper store` in the global git config | medium |
 | all     | `file.permissive-mode`: a credential file readable by other users | medium |
 
-keyward honours `AWS_SHARED_CREDENTIALS_FILE`, `AZURE_CONFIG_DIR`,
-`CLOUDSDK_CONFIG`, `GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`,
-`GH_CONFIG_DIR` and `XDG_CONFIG_HOME`.
+keyward honours `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`,
+`AZURE_CONFIG_DIR` (and still inspects `~/.azure`), `CLOUDSDK_CONFIG`,
+`GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`, `GH_CONFIG_DIR`,
+`GIT_CONFIG_GLOBAL` and `XDG_CONFIG_HOME`.
 
 ## Development
 

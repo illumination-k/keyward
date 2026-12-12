@@ -57,3 +57,18 @@ func TestNothingInstalled(t *testing.T) {
 	env := checktest.Env(t, "linux", nil)
 	checktest.Equal(t, checktest.IDs(t, New(), env), []string{})
 }
+
+func TestKeysInConfigFile(t *testing.T) {
+	env := checktest.Env(t, "linux", nil)
+	checktest.WriteMode(t, env, ".aws/config", "[profile sso]\nsso_session = corp\n\n[profile legacy]\nregion = us-east-1\naws_access_key_id = AKIA\naws_secret_access_key = s\n", 0o644)
+	checktest.Equal(t, checktest.IDs(t, New(), env), []string{
+		"aws.static-access-key .aws/config",
+		"file.permissive-mode .aws/config",
+	})
+}
+
+func TestConfigWithoutKeysIsQuiet(t *testing.T) {
+	env := checktest.Env(t, "linux", map[string]string{"AWS_CONFIG_FILE": "$HOME/cfg"})
+	checktest.WriteMode(t, env, "cfg", "[default]\nregion = us-east-1\n", 0o644)
+	checktest.Equal(t, checktest.IDs(t, New(), env), []string{})
+}

@@ -18,7 +18,7 @@ func fakeHome(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	for _, k := range []string{"AWS_SHARED_CREDENTIALS_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "KUBECONFIG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME"} {
+	for _, k := range []string{"AWS_SHARED_CREDENTIALS_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "KUBECONFIG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "AWS_CONFIG_FILE"} {
 		t.Setenv(k, "")
 	}
 	files := map[string]string{
@@ -97,7 +97,7 @@ func TestScanJSON(t *testing.T) {
 
 func TestEmptyHome(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	for _, k := range []string{"AWS_SHARED_CREDENTIALS_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "KUBECONFIG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME"} {
+	for _, k := range []string{"AWS_SHARED_CREDENTIALS_FILE", "AZURE_CONFIG_DIR", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "KUBECONFIG", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "AWS_CONFIG_FILE"} {
 		t.Setenv(k, "")
 	}
 	code, out, errOut, _ := runApp(t, "", false, "scan")

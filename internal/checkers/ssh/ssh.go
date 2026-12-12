@@ -41,8 +41,9 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 		return nil, err
 	}
 
-	referenced := referencedKeys(env, dir)
-	var findings []check.Finding
+	config := parseConfig(env, dir)
+	referenced := referencedKeys(env, dir, config)
+	findings := configFindings(config)
 	for _, e := range entries {
 		if !e.Type().IsRegular() || skipName(e.Name()) {
 			continue
@@ -185,16 +186,40 @@ func (r *reader) str() []byte {
 	return s
 }
 
-// referencedKeys returns the absolute paths of the keys ssh_config names,
-// plus the default identities ssh tries on its own.
-func referencedKeys(env check.Env, sshDir string) map[string]bool {
-	refs := map[string]bool{}
-	for _, name := range defaultIdentities {
-		refs[filepath.Join(sshDir, name)] = true
+// directive is one line of ssh_config, with the Host patterns it falls under
+// (nil outside any Host or Match block).
+type directive struct {
+	file  string
+	line  int
+	hosts []string
+	match bool // inside a Match block, whose condition keyward does not evaluate
+	key   string
+	args  []string
+}
+
+// global reports whether the directive applies to every host: it sits
+// outside any block, or under "Host *".
+func (d directive) global() bool {
+	if d.match {
+		return false
 	}
+	if d.hosts == nil {
+		return true
+	}
+	for _, h := range d.hosts {
+		if h == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+// parseConfig reads ~/.ssh/config and the files it Includes, in order.
+func parseConfig(env check.Env, sshDir string) []directive {
+	var out []directive
 	seen := map[string]bool{}
-	var walk func(path string, depth int)
-	walk = func(path string, depth int) {
+	var walk func(path string, hosts []string, match bool, depth int)
+	walk = func(path string, hosts []string, match bool, depth int) {
 		if depth > 8 || seen[path] {
 			return
 		}
@@ -204,26 +229,95 @@ func referencedKeys(env check.Env, sshDir string) map[string]bool {
 			return
 		}
 		sc := bufio.NewScanner(bytes.NewReader(data))
-		for sc.Scan() {
+		for n := 1; sc.Scan(); n++ {
 			key, args := splitDirective(sc.Text())
 			switch key {
-			case "identityfile":
-				for _, a := range args {
-					refs[expand(env, sshDir, a)] = true
+			case "":
+			case "host":
+				hosts, match = args, false
+			case "match":
+				hosts, match = nil, true
+				if len(args) == 1 && strings.EqualFold(args[0], "all") {
+					match = false
 				}
 			case "include":
 				for _, a := range args {
 					matches, _ := filepath.Glob(expand(env, sshDir, a))
 					sort.Strings(matches)
 					for _, m := range matches {
-						walk(m, depth+1)
+						walk(m, hosts, match, depth+1)
 					}
 				}
+			default:
+				out = append(out, directive{file: path, line: n, hosts: hosts, match: match, key: key, args: args})
 			}
 		}
 	}
-	walk(filepath.Join(sshDir, "config"), 0)
+	walk(filepath.Join(sshDir, "config"), nil, false, 0)
+	return out
+}
+
+// referencedKeys returns the absolute paths of the keys ssh_config names,
+// plus the default identities ssh tries on its own.
+func referencedKeys(env check.Env, sshDir string, config []directive) map[string]bool {
+	refs := map[string]bool{}
+	for _, name := range defaultIdentities {
+		refs[filepath.Join(sshDir, name)] = true
+	}
+	for _, d := range config {
+		if d.key == "identityfile" {
+			for _, a := range d.args {
+				refs[expand(env, sshDir, a)] = true
+			}
+		}
+	}
 	return refs
+}
+
+// configFindings flags settings that weaken every connection they apply to.
+func configFindings(config []directive) []check.Finding {
+	var findings []check.Finding
+	add := func(d directive, id, detail, fix string) {
+		sev, scope := check.Low, "for Host "+strings.Join(d.hosts, " ")
+		switch {
+		case d.match:
+			scope = "in a Match block"
+		case d.global():
+			sev, scope = check.Medium, "for every host"
+		}
+		findings = append(findings, check.Finding{
+			Tool:        tool,
+			ID:          id,
+			Severity:    sev,
+			Path:        fmt.Sprintf("%s:%d", d.file, d.line),
+			Detail:      detail + " " + scope,
+			Remediation: fix,
+		})
+	}
+	for _, d := range config {
+		if len(d.args) == 0 {
+			continue
+		}
+		v := strings.ToLower(d.args[0])
+		switch d.key {
+		case "forwardagent":
+			if v != "no" {
+				add(d, "ssh.forward-agent", "ForwardAgent lets the remote host use your loaded keys while you are connected,",
+					"enable it only for the hosts that need it, or use ProxyJump instead")
+			}
+		case "stricthostkeychecking":
+			if v == "no" || v == "off" {
+				add(d, "ssh.host-key-checking-disabled", "StrictHostKeyChecking no accepts changed host keys, hiding a man-in-the-middle,",
+					"remove it, or use accept-new to trust only first connections")
+			}
+		case "userknownhostsfile":
+			if v == "/dev/null" {
+				add(d, "ssh.known-hosts-discarded", "UserKnownHostsFile /dev/null forgets every host key, so no change is ever noticed,",
+					"remove it outside throwaway test hosts")
+			}
+		}
+	}
+	return findings
 }
 
 func splitDirective(line string) (string, []string) {
