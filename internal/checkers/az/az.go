@@ -11,6 +11,7 @@ import (
 
 	"github.com/illumination-k/keyward/internal/check"
 	"github.com/illumination-k/keyward/internal/ini"
+	"github.com/illumination-k/keyward/internal/secret"
 )
 
 const tool = "az"
@@ -34,8 +35,8 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 
 	cachePath := filepath.Join(dir, "msal_token_cache.json")
 	var cache struct {
-		RefreshToken map[string]struct{}    `json:"RefreshToken"`
-		AccessToken  map[string]accessToken `json:"AccessToken"`
+		RefreshToken map[string]secret.Value `json:"RefreshToken"`
+		AccessToken  map[string]accessToken  `json:"AccessToken"`
 	}
 	if ok, err := check.ReadJSON(cachePath, &cache); err != nil {
 		return nil, err
@@ -66,13 +67,15 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 	}
 
 	spPath := filepath.Join(dir, "service_principal_entries.json")
-	var entries []map[string]any
+	var entries []struct {
+		ClientSecret secret.Value `json:"client_secret"`
+	}
 	if ok, err := check.ReadJSON(spPath, &entries); err != nil {
 		return nil, err
 	} else if ok {
 		n := 0
 		for _, e := range entries {
-			if v, _ := e["client_secret"].(string); v != "" {
+			if e.ClientSecret.Present() {
 				n++
 			}
 		}

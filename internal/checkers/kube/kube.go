@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/illumination-k/keyward/internal/check"
+	"github.com/illumination-k/keyward/internal/secret"
 )
 
 const tool = "kubectl"
@@ -40,14 +41,16 @@ type kubeconfig struct {
 	Users []struct {
 		Name string `yaml:"name"`
 		User struct {
-			Token         string `yaml:"token"`
-			TokenFile     string `yaml:"tokenFile"`
-			ClientKeyData string `yaml:"client-key-data"`
-			ClientKey     string `yaml:"client-key"`
-			Password      string `yaml:"password"`
+			Token         secret.Value `yaml:"token"`
+			TokenFile     string       `yaml:"tokenFile"`
+			ClientKeyData secret.Value `yaml:"client-key-data"`
+			ClientKey     string       `yaml:"client-key"`
+			Password      secret.Value `yaml:"password"`
 			AuthProvider  *struct {
-				Name   string            `yaml:"name"`
-				Config map[string]string `yaml:"config"`
+				Name   string `yaml:"name"`
+				Config struct {
+					RefreshToken secret.Value `yaml:"refresh-token"`
+				} `yaml:"config"`
 			} `yaml:"auth-provider"`
 		} `yaml:"user"`
 	} `yaml:"users"`
@@ -105,16 +108,16 @@ func inspect(path string, kc *kubeconfig) []check.Finding {
 	var findings []check.Finding
 	for _, u := range kc.Users {
 		var kinds []string
-		if u.User.Token != "" {
+		if u.User.Token.Present() {
 			kinds = append(kinds, "bearer token")
 		}
 		if u.User.TokenFile != "" {
 			kinds = append(kinds, "bearer token file")
 		}
-		if u.User.ClientKeyData != "" || u.User.ClientKey != "" {
+		if u.User.ClientKeyData.Present() || u.User.ClientKey != "" {
 			kinds = append(kinds, "client certificate key")
 		}
-		if u.User.Password != "" {
+		if u.User.Password.Present() {
 			kinds = append(kinds, "password")
 		}
 		if len(kinds) > 0 {
@@ -134,7 +137,7 @@ func inspect(path string, kc *kubeconfig) []check.Finding {
 			}
 			findings = append(findings, f)
 		}
-		if ap := u.User.AuthProvider; ap != nil && ap.Config["refresh-token"] != "" {
+		if ap := u.User.AuthProvider; ap != nil && ap.Config.RefreshToken.Present() {
 			findings = append(findings, check.Finding{
 				Tool:        tool,
 				ID:          "kube.oidc-refresh-token",

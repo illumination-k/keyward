@@ -10,6 +10,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/illumination-k/keyward/internal/check"
+	"github.com/illumination-k/keyward/internal/secret"
 )
 
 const tool = "gh"
@@ -25,9 +26,9 @@ func New() Checker { return Checker{} }
 func (Checker) Name() string { return tool }
 
 type host struct {
-	OAuthToken string `yaml:"oauth_token"`
+	OAuthToken secret.Value `yaml:"oauth_token"`
 	Users      map[string]struct {
-		OAuthToken string `yaml:"oauth_token"`
+		OAuthToken secret.Value `yaml:"oauth_token"`
 	} `yaml:"users"`
 }
 
@@ -61,11 +62,11 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 	for _, name := range names {
 		h := hosts[name]
 		n := 0
-		if h.OAuthToken != "" {
+		if h.OAuthToken.Present() {
 			n++
 		}
 		for _, u := range h.Users {
-			if u.OAuthToken != "" {
+			if u.OAuthToken.Present() {
 				n++
 			}
 		}

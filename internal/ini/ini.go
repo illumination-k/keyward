@@ -6,19 +6,33 @@ import (
 	"bufio"
 	"bytes"
 	"strings"
+
+	"github.com/illumination-k/keyward/internal/secret"
 )
 
-// Section is one [section] with its keys in file order.
+// Section is one [section]. Keys named as secret when parsing land in
+// Secrets, which records only their presence; every other key lands in
+// Values.
 type Section struct {
-	Name   string
-	Values map[string]string
+	Name    string
+	Values  map[string]string
+	Secrets map[string]secret.Value
 }
 
 // Parse returns the sections of data in file order. Keys before the first
-// header land in a section named "".
-func Parse(data []byte) []Section {
+// header land in a section named "". secretKeys (case-insensitive) are never
+// stored as strings.
+func Parse(data []byte, secretKeys ...string) []Section {
+	isSecret := map[string]bool{}
+	for _, k := range secretKeys {
+		isSecret[strings.ToLower(k)] = true
+	}
 	var sections []Section
 	cur := -1
+	newSection := func(name string) {
+		sections = append(sections, Section{Name: name, Values: map[string]string{}, Secrets: map[string]secret.Value{}})
+		cur = len(sections) - 1
+	}
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -26,8 +40,7 @@ func Parse(data []byte) []Section {
 			continue
 		}
 		if line[0] == '[' && strings.HasSuffix(line, "]") {
-			sections = append(sections, Section{Name: strings.TrimSpace(line[1 : len(line)-1]), Values: map[string]string{}})
-			cur = len(sections) - 1
+			newSection(strings.TrimSpace(line[1 : len(line)-1]))
 			continue
 		}
 		key, value, ok := strings.Cut(line, "=")
@@ -35,15 +48,19 @@ func Parse(data []byte) []Section {
 			continue
 		}
 		if cur < 0 {
-			sections = append(sections, Section{Values: map[string]string{}})
-			cur = 0
+			newSection("")
 		}
-		sections[cur].Values[strings.ToLower(strings.TrimSpace(key))] = strings.TrimSpace(value)
+		key = strings.ToLower(strings.TrimSpace(key))
+		if isSecret[key] {
+			sections[cur].Secrets[key] = secret.FromString(strings.TrimSpace(value))
+			continue
+		}
+		sections[cur].Values[key] = strings.TrimSpace(value)
 	}
 	return sections
 }
 
-// Get returns the value of key in the first section named name.
+// Get returns the value of a non-secret key in the first section named name.
 func Get(sections []Section, name, key string) (string, bool) {
 	for _, s := range sections {
 		if s.Name == name {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/illumination-k/keyward/internal/check"
+	"github.com/illumination-k/keyward/internal/secret"
 )
 
 const tool = "gcloud"
@@ -43,10 +44,9 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 
 // credentialFile is the shape shared by ADC and service account key files.
 type credentialFile struct {
-	Type         string `json:"type"`
-	RefreshToken string `json:"refresh_token"`
-	PrivateKeyID string `json:"private_key_id"`
-	PrivateKey   string `json:"private_key"`
+	Type         string       `json:"type"`
+	RefreshToken secret.Value `json:"refresh_token"`
+	PrivateKey   secret.Value `json:"private_key"`
 }
 
 func inspect(path string) ([]check.Finding, error) {
@@ -57,7 +57,7 @@ func inspect(path string) ([]check.Finding, error) {
 	}
 	var findings []check.Finding
 	switch {
-	case c.Type == "service_account" && c.PrivateKey != "":
+	case c.Type == "service_account" && c.PrivateKey.Present():
 		findings = append(findings, check.Finding{
 			Tool:        tool,
 			ID:          "gcloud.service-account-key",
@@ -66,7 +66,7 @@ func inspect(path string) ([]check.Finding, error) {
 			Detail:      "service account private key (does not expire unless deleted in IAM)",
 			Remediation: "delete the key in IAM and use service account impersonation instead",
 		})
-	case c.RefreshToken != "":
+	case c.RefreshToken.Present():
 		f := check.Finding{
 			Tool:        tool,
 			ID:          "gcloud.plaintext-refresh-token",

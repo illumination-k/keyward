@@ -10,6 +10,7 @@ import (
 
 	"github.com/illumination-k/keyward/internal/check"
 	"github.com/illumination-k/keyward/internal/ini"
+	"github.com/illumination-k/keyward/internal/secret"
 )
 
 const tool = "aws"
@@ -49,11 +50,11 @@ func credentialsFile(env check.Env) ([]check.Finding, error) {
 	}
 	var findings []check.Finding
 	now := env.Now()
-	for _, s := range ini.Parse(data) {
-		if s.Values["aws_access_key_id"] == "" {
+	for _, s := range ini.Parse(data, "aws_access_key_id", "aws_secret_access_key", "aws_session_token", "aws_security_token") {
+		if !s.Secrets["aws_access_key_id"].Present() {
 			continue
 		}
-		if s.Values["aws_session_token"] == "" {
+		if !s.Secrets["aws_session_token"].Present() && !s.Secrets["aws_security_token"].Present() {
 			findings = append(findings, check.Finding{
 				Tool:        tool,
 				ID:          "aws.static-access-key",
@@ -111,11 +112,11 @@ func expiry(values map[string]string, keys ...string) (time.Time, bool) {
 // ssoToken is a file under ~/.aws/sso/cache: either an SSO session token or
 // the OIDC client registration that refreshes it.
 type ssoToken struct {
-	AccessToken           string `json:"accessToken"`
-	RefreshToken          string `json:"refreshToken"`
-	ExpiresAt             string `json:"expiresAt"`
-	RegistrationExpiresAt string `json:"registrationExpiresAt"`
-	ClientSecret          string `json:"clientSecret"`
+	AccessToken           secret.Value `json:"accessToken"`
+	RefreshToken          secret.Value `json:"refreshToken"`
+	ClientSecret          secret.Value `json:"clientSecret"`
+	ExpiresAt             string       `json:"expiresAt"`
+	RegistrationExpiresAt string       `json:"registrationExpiresAt"`
 }
 
 func ssoCache(env check.Env) []check.Finding {
@@ -129,7 +130,7 @@ func ssoCache(env check.Env) []check.Finding {
 			continue
 		}
 		switch {
-		case t.RefreshToken != "":
+		case t.RefreshToken.Present():
 			// A refresh token keeps minting access tokens until the client
 			// registration it belongs to expires.
 			exp, known := check.ParseTime(t.RegistrationExpiresAt)
@@ -149,7 +150,7 @@ func ssoCache(env check.Env) []check.Finding {
 				f.Expires = &exp
 			}
 			findings = append(findings, f)
-		case t.AccessToken != "" || t.ClientSecret != "":
+		case t.AccessToken.Present() || t.ClientSecret.Present():
 			if exp, known := check.ParseTime(t.ExpiresAt); known && !exp.After(now) {
 				findings = append(findings, stale(path, "expired SSO token or client registration", exp))
 			}
@@ -160,8 +161,10 @@ func ssoCache(env check.Env) []check.Finding {
 
 type roleCredentials struct {
 	Credentials struct {
-		AccessKeyID string `json:"AccessKeyId"`
-		Expiration  string `json:"Expiration"`
+		AccessKeyID     secret.Value `json:"AccessKeyId"`
+		SecretAccessKey secret.Value `json:"SecretAccessKey"`
+		SessionToken    secret.Value `json:"SessionToken"`
+		Expiration      string       `json:"Expiration"`
 	} `json:"Credentials"`
 }
 
@@ -174,7 +177,7 @@ func roleCache(env check.Env, dir string) []check.Finding {
 	var findings []check.Finding
 	for _, path := range paths {
 		var c roleCredentials
-		if ok, err := check.ReadJSON(path, &c); !ok || err != nil || c.Credentials.AccessKeyID == "" {
+		if ok, err := check.ReadJSON(path, &c); !ok || err != nil || !c.Credentials.AccessKeyID.Present() {
 			continue
 		}
 		exp, known := check.ParseTime(c.Credentials.Expiration)
