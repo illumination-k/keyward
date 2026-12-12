@@ -1,0 +1,35 @@
+version: "2"
+
+run:
+  tests: true
+  modules-download-mode: readonly
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+linters:
+  default: standard
+  enable:
+    - gocritic
+    - gosec
+    - misspell
+    - noctx
+    - nolintlint
+    - revive
+    - unparam
+  settings:
+    gocritic:
+      enabled-tags:
+        - diagnostic
+    gosec:
+      severity: medium
+      confidence: medium
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports

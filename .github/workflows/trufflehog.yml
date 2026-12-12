@@ -1,0 +1,43 @@
+name: TruffleHog Secret Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install_args: aqua:trufflesecurity/trufflehog
+          cache_save: false
+
+      # The commits this event brings: a PR's since its base, a push's since
+      # the previous tip (all of history when there is none).
+      - name: Scan for verified secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          since=()
+          if [[ -n "${BASE}" && ! "${BASE}" =~ ^0+$ ]]; then
+            since=(--since-commit "${BASE}")
+          fi
+          trufflehog git file://. "${since[@]}" --branch "${HEAD}" \
+            --only-verified --fail --no-update --github-actions

@@ -1,0 +1,25 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits",
+  ],
+  timezone: "Asia/Tokyo",
+  schedule: ["before 9am on monday"],
+  // A freshly published release is where a hijacked package shows up first.
+  minimumReleaseAge: "7 days",
+  internalChecksFilter: "strict",
+  labels: ["dependencies"],
+  packageRules: [
+    {
+      matchManagers: ["gomod"],
+      postUpdateOptions: ["gomodTidy"],
+    },
+    {
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+      groupName: "non-major",
+    },
+    { matchUpdateTypes: ["major"], dependencyDashboardApproval: true },
+  ],
+}

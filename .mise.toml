@@ -1,0 +1,47 @@
+[tools]
+go = "1.27.5"
+"aqua:golangci/golangci-lint" = "2.15.0"
+
+# GitHub Actions linters
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
+uv = "0.13.10"
+"pipx:zizmor" = "1.33.1"
+"aqua:suzuki-shunsuke/ghalint" = "1.6.0"
+"aqua:suzuki-shunsuke/pinact" = "5.0.2"
+
+# Secret scanning
+"aqua:trufflesecurity/trufflehog" = "3.100.1"
+
+[tasks."fmt"]
+description = "Format Go code"
+run = "golangci-lint fmt"
+
+[tasks."lint:go"]
+description = "Lint Go code"
+run = "golangci-lint run"
+
+[tasks."test:go"]
+description = "Run Go tests"
+run = "go test -race ./..."
+
+[tasks."build"]
+description = "Build the keyward binary"
+run = "go build -o bin/keyward ./cmd/keyward"
+
+[tasks."lint:gha"]
+description = "Lint GitHub Actions with actionlint, zizmor, ghalint, pinact"
+run = [
+  "actionlint",
+  "zizmor .",
+  "ghalint run",
+  "pinact run --check",
+]
+
+[tasks."scan:secrets"]
+description = "Scan git history for verified secrets"
+run = "trufflehog git file://. --only-verified --fail --no-update"
+
+[tasks."ci"]
+description = "Everything CI runs"
+depends = ["lint:go", "test:go", "build", "lint:gha"]
