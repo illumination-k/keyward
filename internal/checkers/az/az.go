@@ -50,6 +50,7 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 				Path:        cachePath,
 				Detail:      fmt.Sprintf("%d refresh token(s) in a plaintext MSAL cache", len(cache.RefreshToken)),
 				Remediation: "az config set core.encrypt_token_cache=true, then delete this file and az login again",
+				Action:      check.Delete(cachePath, true),
 			})
 		case liveAccessTokens(cache.AccessToken, env.Now()) > 0:
 			findings = append(findings, check.Finding{
@@ -59,6 +60,7 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 				Path:        cachePath,
 				Detail:      "unexpired access tokens in a plaintext MSAL cache",
 				Remediation: "delete this file",
+				Action:      check.Delete(cachePath, true),
 			})
 		}
 		if f := check.PermissionFinding(tool, cachePath); f != nil {

@@ -75,8 +75,13 @@ func inspect(path string) ([]check.Finding, error) {
 			Detail:      "user refresh token in plaintext; valid until revoked",
 			Remediation: "gcloud auth application-default revoke (or gcloud auth revoke for an account) when done",
 		}
-		if filepath.Base(filepath.Dir(filepath.Dir(path))) == "legacy_credentials" {
-			f.Remediation = "gcloud auth revoke " + filepath.Base(filepath.Dir(path))
+		switch {
+		case filepath.Base(filepath.Dir(filepath.Dir(path))) == "legacy_credentials":
+			account := filepath.Base(filepath.Dir(path))
+			f.Remediation = "gcloud auth revoke " + account
+			f.Action = check.Command("gcloud", "auth", "revoke", account, "--quiet")
+		case filepath.Base(path) == "application_default_credentials.json":
+			f.Action = check.Command("gcloud", "auth", "application-default", "revoke", "--quiet")
 		}
 		findings = append(findings, f)
 	}
