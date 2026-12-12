@@ -6,7 +6,6 @@
 package check
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -44,9 +43,9 @@ func ParseSeverity(name string) (Severity, error) {
 	return Info, fmt.Errorf("unknown severity %q (want one of %s)", name, strings.Join(severityNames[:], ", "))
 }
 
-// MarshalJSON renders the severity by name.
-func (s Severity) MarshalJSON() ([]byte, error) {
-	return json.Marshal(s.String())
+// MarshalText renders the severity by name.
+func (s Severity) MarshalText() ([]byte, error) {
+	return []byte(s.String()), nil
 }
 
 // Finding is one credential, or one setting, worth the user's attention.

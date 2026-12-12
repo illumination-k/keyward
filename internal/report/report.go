@@ -3,7 +3,8 @@ package report
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -27,14 +28,13 @@ func Sort(findings []check.Finding) {
 	})
 }
 
-// JSON writes findings as a JSON array.
+// JSON writes findings as a JSON array (an empty one when there are none).
 func JSON(w io.Writer, findings []check.Finding) error {
-	if findings == nil {
-		findings = []check.Finding{}
+	if err := json.MarshalWrite(w, findings, jsontext.WithIndent("  ")); err != nil {
+		return err
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(findings)
+	_, err := io.WriteString(w, "\n")
+	return err
 }
 
 // Text writes findings as an aligned table followed by remediation hints.

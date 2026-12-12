@@ -9,6 +9,7 @@ package secret
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"fmt"
 	"log/slog"
 
@@ -68,9 +69,10 @@ func (v Value) Format(f fmt.State, verb rune) {
 // LogValue implements slog.LogValuer.
 func (v Value) LogValue() slog.Value { return slog.StringValue(v.placeholder()) }
 
-// MarshalJSON renders the placeholder, never a value.
-func (v Value) MarshalJSON() ([]byte, error) {
-	return []byte(`"` + v.placeholder() + `"`), nil
+// MarshalJSONTo implements json/v2's MarshalerTo: the placeholder, never a
+// value.
+func (v Value) MarshalJSONTo(enc *jsontext.Encoder) error {
+	return enc.WriteToken(jsontext.String(v.placeholder()))
 }
 
 // MarshalText renders the placeholder, never a value.
@@ -78,12 +80,21 @@ func (v Value) MarshalText() ([]byte, error) {
 	return []byte(v.placeholder()), nil
 }
 
-// UnmarshalJSON records whether data is a non-empty JSON value and discards
-// it. null, "" and empty arrays and objects count as absent.
-func (v *Value) UnmarshalJSON(data []byte) error {
-	switch string(bytes.TrimSpace(data)) {
-	case "", "null", `""`, "[]", "{}":
+// UnmarshalJSONFrom implements json/v2's UnmarshalerFrom. It consumes the
+// next JSON value without decoding it into a Go value and records only
+// whether it was non-empty: null, "", [] and {} count as absent.
+func (v *Value) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	raw, err := dec.ReadValue()
+	if err != nil {
+		return err
+	}
+	switch raw.Kind() {
+	case 'n':
 		v.present = false
+	case '"':
+		v.present = len(raw) > len(`""`)
+	case '{', '[':
+		v.present = len(bytes.TrimSpace(raw[1:len(raw)-1])) > 0
 	default:
 		v.present = true
 	}

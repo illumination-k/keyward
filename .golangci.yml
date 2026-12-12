@@ -11,6 +11,7 @@ issues:
 linters:
   default: standard
   enable:
+    - depguard
     - gocritic
     - gosec
     - misspell
@@ -19,6 +20,14 @@ linters:
     - revive
     - unparam
   settings:
+    depguard:
+      rules:
+        main:
+          deny:
+            # json/v2 is case-sensitive and lets secret.Value read a value
+            # without decoding it; v1 is neither.
+            - pkg: "encoding/json$"
+              desc: use encoding/json/v2 and encoding/json/jsontext
     errcheck:
       # Writes to stdout/stderr in a CLI: a failure there has nowhere better
       # to be reported. report.Text still returns the error of its final write.
