@@ -1,24 +1,53 @@
 # keyward
 
-Audit and clean up the credentials that developer CLIs leave on your machine.
+Audit the credentials that developer CLIs leave on your machine.
 
 Infostealers rarely break into anything: they copy the files that `gh`, `aws`,
 `kubectl`, `ssh`, `az` and `gcloud` keep in your home directory, and use the
-long-lived tokens inside. keyward finds those files, tells you which ones are
-still dangerous, and helps you get rid of the ones you do not need.
+long-lived tokens inside. keyward finds those files and tells you which ones
+are still dangerous. It reports where a credential is, what kind it is and
+when it expires — never its value.
 
-> Status: early development. Nothing is implemented yet.
+## Usage
 
-## Planned checks
+```sh
+go install github.com/illumination-k/keyward/cmd/keyward@latest
 
-| Tool    | What keyward looks at |
-| ------- | --------------------- |
-| ssh     | private keys without a passphrase, keys no `ssh_config` refers to |
-| aws     | static access keys, stale SSO / CLI caches |
-| az      | plaintext MSAL token cache, `core.encrypt_token_cache` |
-| gcloud  | Application Default Credentials refresh tokens, stale token caches |
-| kubectl | static tokens and client keys in kubeconfig |
-| gh      | tokens stored in `hosts.yml` instead of the OS keychain |
+keyward scan                      # table, findings of severity low and above
+keyward scan --min-severity info  # also list expired leftovers
+keyward scan --json               # for scripts
+keyward scan --tools ssh,aws      # only some tools
+```
+
+`scan` exits 1 when a finding is at least as severe as `--fail-on`
+(default `high`; `none` disables it), and 2 on errors.
+
+## Checks
+
+| Tool    | ID | Severity |
+| ------- | -- | -------- |
+| ssh     | `ssh.unencrypted-key`: private key without a passphrase (security-key `sk-` keys are exempt) | high |
+| ssh     | `ssh.unreferenced-key`: no `IdentityFile` (including `Include`d files) and not a default identity | low |
+| aws     | `aws.static-access-key`: long-lived access key in `~/.aws/credentials` | high |
+| aws     | `aws.temporary-credentials`: unexpired session credentials in `~/.aws/credentials` | medium |
+| aws     | `aws.sso-refresh-token`: SSO refresh token whose client registration is still valid | medium |
+| aws     | `aws.cached-role-credentials`: unexpired assume-role credentials in `~/.aws/{cli,boto}/cache` | low |
+| aws     | `aws.expired-temporary-credentials`, `aws.stale-cache`: expired leftovers | low / info |
+| az      | `az.plaintext-token-cache`: refresh tokens in `msal_token_cache.json` | high |
+| az      | `az.plaintext-sp-secret`: service principal secrets in `service_principal_entries.json` | high |
+| az      | `az.token-cache-encryption-disabled`: `core.encrypt_token_cache` off (macOS, Windows) | medium |
+| az      | `az.plaintext-access-token`: unexpired access tokens only | low |
+| gcloud  | `gcloud.plaintext-refresh-token`: ADC or `legacy_credentials` refresh token | high |
+| gcloud  | `gcloud.service-account-key`: service account key file (incl. `GOOGLE_APPLICATION_CREDENTIALS`) | high |
+| kubectl | `kube.static-credential`: token, client key or password in kubeconfig | high |
+| kubectl | `kube.oidc-refresh-token`: `auth-provider: oidc` caching a refresh token | high |
+| kubectl | `kube.static-credential-local`: the same, used only for a loopback cluster | info |
+| gh      | `gh.plaintext-token`: token in `hosts.yml` instead of the keychain | high |
+| all     | `file.permissive-mode`: a credential file readable by other users | medium |
+
+keyward honours `AWS_SHARED_CREDENTIALS_FILE`, `AZURE_CONFIG_DIR`,
+`CLOUDSDK_CONFIG`, `GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`,
+`GH_CONFIG_DIR` and `XDG_CONFIG_HOME`.
 
 ## Development
 

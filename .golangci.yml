@@ -19,6 +19,13 @@ linters:
     - revive
     - unparam
   settings:
+    errcheck:
+      # Writes to stdout/stderr in a CLI: a failure there has nowhere better
+      # to be reported. report.Text still returns the error of its final write.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
     gocritic:
       enabled-tags:
         - diagnostic
