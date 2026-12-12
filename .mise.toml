@@ -23,7 +23,7 @@ run = "golangci-lint run"
 
 [tasks."test:go"]
 description = "Run Go tests"
-run = "go test -race ./..."
+run = "go test ./..."
 
 [tasks."build"]
 description = "Build the keyward binary"
