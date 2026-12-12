@@ -57,6 +57,41 @@ type Finding struct {
 	Detail      string     `json:"detail"`
 	Expires     *time.Time `json:"expires,omitempty"`
 	Remediation string     `json:"remediation,omitempty"`
+	// Action is what keyward clean can do about the finding; nil when the
+	// fix needs a person (a passphrase, a config edit).
+	Action *Action `json:"action,omitempty"`
+}
+
+// ActionKind is how an Action fixes a finding.
+type ActionKind string
+
+// Action kinds.
+const (
+	// DeleteFile removes Path.
+	DeleteFile ActionKind = "delete-file"
+	// RunCommand runs Argv, e.g. a CLI's own revoke or logout.
+	RunCommand ActionKind = "run-command"
+)
+
+// Action is one step keyward clean can take.
+type Action struct {
+	Kind ActionKind `json:"kind"`
+	Path string     `json:"path,omitempty"`
+	Argv []string   `json:"argv,omitempty"`
+	// Logout is true when the credential still works: acting on it signs
+	// the user out and they will have to log in again. Only expired
+	// leftovers have Logout false.
+	Logout bool `json:"logout"`
+}
+
+// Delete returns an Action that removes path.
+func Delete(path string, logout bool) *Action {
+	return &Action{Kind: DeleteFile, Path: path, Logout: logout}
+}
+
+// Command returns an Action that runs argv; such commands always sign out.
+func Command(argv ...string) *Action {
+	return &Action{Kind: RunCommand, Argv: argv, Logout: true}
 }
 
 // Env is what a checker may observe of the machine. Tests substitute it.

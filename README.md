@@ -1,6 +1,6 @@
 # keyward
 
-Audit the credentials that developer CLIs leave on your machine.
+Audit and clean up the credentials that developer CLIs leave on your machine.
 
 Infostealers rarely break into anything: they copy the files that `gh`, `aws`,
 `kubectl`, `ssh`, `az` and `gcloud` keep in your home directory, and use the
@@ -21,6 +21,28 @@ keyward scan --tools ssh,aws      # only some tools
 
 `scan` exits 1 when a finding is at least as severe as `--fail-on`
 (default `high`; `none` disables it), and 2 on errors.
+
+### Cleaning up
+
+```sh
+keyward clean                     # dry run: print what would be removed
+keyward clean --apply             # remove expired leftovers, asking before each step
+keyward clean --logout --apply    # also revoke / remove credentials that still work
+```
+
+`clean` never changes anything without `--apply`, and asks before every step
+unless `--yes` is given (without a terminal, `--apply` requires `--yes`).
+
+- By default it only deletes credentials that can no longer be used:
+  expired AWS SSO and assume-role caches.
+- `--logout` adds steps that sign you out, using each CLI's own revoke where
+  there is one: `gcloud auth application-default revoke`,
+  `gcloud auth revoke <account>`, `aws sso logout`, and deleting live AWS role
+  caches and plaintext az token caches.
+- Fixes that need a person — adding an SSH passphrase, editing kubeconfig,
+  switching gh to the keychain — stay manual; `scan` explains them.
+
+Deletion never follows symlinks and only removes regular files.
 
 ## Checks
 

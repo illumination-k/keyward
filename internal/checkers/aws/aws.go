@@ -145,6 +145,7 @@ func ssoCache(env check.Env) []check.Finding {
 				Path:        path,
 				Detail:      "SSO refresh token in plaintext; it can mint new session credentials",
 				Remediation: "aws sso logout when done",
+				Action:      check.Command("aws", "sso", "logout"),
 			}
 			if known {
 				f.Expires = &exp
@@ -192,6 +193,7 @@ func roleCache(env check.Env, dir string) []check.Finding {
 			Path:        path,
 			Detail:      "assume-role credentials cached in plaintext until they expire",
 			Remediation: "delete the file when done",
+			Action:      check.Delete(path, true),
 		}
 		if known {
 			f.Expires = &exp
@@ -210,5 +212,6 @@ func stale(path, what string, exp time.Time) check.Finding {
 		Detail:      what + "; no longer usable",
 		Expires:     &exp,
 		Remediation: "delete the file",
+		Action:      check.Delete(path, false),
 	}
 }

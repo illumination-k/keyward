@@ -1,13 +1,15 @@
 // Command keyward audits credentials that developer CLIs (gh, aws, kubectl,
-// ssh, az, gcloud) leave on the local machine.
+// ssh, az, gcloud) leave on the local machine, and cleans them up.
 package main
 
 import (
+	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"os/signal"
 	"runtime"
 	"strings"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/illumination-k/keyward/internal/checkers/gh"
 	"github.com/illumination-k/keyward/internal/checkers/kube"
 	"github.com/illumination-k/keyward/internal/checkers/ssh"
+	"github.com/illumination-k/keyward/internal/clean"
 	"github.com/illumination-k/keyward/internal/report"
 )
 
@@ -31,128 +34,70 @@ const (
 	exitError    = 2
 )
 
-func checkers() []check.Checker {
-	return []check.Checker{ssh.New(), aws.New(), az.New(), gcloud.New(), kube.New(), gh.New()}
-}
-
-func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
-}
-
 const usage = `keyward audits credentials that developer CLIs leave on this machine.
 
 Usage:
-  keyward scan [flags]   report credentials worth attention
-  keyward version        print the version
+  keyward scan [flags]    report credentials worth attention
+  keyward clean [flags]   remove or revoke them (dry run unless --apply)
+  keyward version         print the version
 
-Exit status: 0 no findings at or above --fail-on, 1 there are, 2 error.
+Run "keyward <command> -h" for the flags of a command.
 `
 
-func run(args []string, stdout, stderr io.Writer) int {
+// app is the process's view of the outside world; tests replace it.
+type app struct {
+	stdin  io.Reader
+	stdout io.Writer
+	stderr io.Writer
+	// interactive is true when stdin is a terminal a person can answer
+	// prompts on.
+	interactive bool
+	runCommand  clean.Runner
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	a := &app{
+		stdin:       os.Stdin,
+		stdout:      os.Stdout,
+		stderr:      os.Stderr,
+		interactive: isTerminal(os.Stdin),
+		runCommand:  runAttached,
+	}
+	code := a.run(ctx, os.Args[1:])
+	stop()
+	os.Exit(code)
+}
+
+func (a *app) run(ctx context.Context, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(a.stderr, usage)
 		return exitError
 	}
 	switch args[0] {
 	case "version":
-		fmt.Fprintln(stdout, version)
+		fmt.Fprintln(a.stdout, version)
 		return exitOK
 	case "scan":
-		return scan(args[1:], stdout, stderr)
+		return a.scan(args[1:])
+	case "clean":
+		return a.clean(ctx, args[1:])
 	case "-h", "--help", "help":
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(a.stdout, usage)
 		return exitOK
 	default:
-		fmt.Fprintf(stderr, "keyward: unknown command %q\n\n%s", args[0], usage)
+		fmt.Fprintf(a.stderr, "keyward: unknown command %q\n\n%s", args[0], usage)
 		return exitError
 	}
 }
 
-func scan(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	asJSON := fs.Bool("json", false, "print findings as JSON")
-	only := fs.String("tools", "", "comma-separated tools to check (default: all of ssh,aws,az,gcloud,kubectl,gh)")
-	failOn := fs.String("fail-on", "high", "exit 1 when a finding is at least this severe: high, medium, low, info or none")
-	minSev := fs.String("min-severity", "low", "hide findings less severe than this: high, medium, low or info")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return exitOK
-		}
-		return exitError
-	}
+func (a *app) errorf(format string, args ...any) int {
+	fmt.Fprintf(a.stderr, "keyward: "+format+"\n", args...)
+	return exitError
+}
 
-	threshold := check.Severity(-1)
-	if *failOn != "none" {
-		s, err := check.ParseSeverity(*failOn)
-		if err != nil {
-			fmt.Fprintln(stderr, "keyward:", err)
-			return exitError
-		}
-		threshold = s
-	}
-
-	floor, err := check.ParseSeverity(*minSev)
-	if err != nil {
-		fmt.Fprintln(stderr, "keyward:", err)
-		return exitError
-	}
-
-	selected, err := selectCheckers(*only)
-	if err != nil {
-		fmt.Fprintln(stderr, "keyward:", err)
-		return exitError
-	}
-
-	env, err := check.HostEnv(runtime.GOOS)
-	if err != nil {
-		fmt.Fprintln(stderr, "keyward:", err)
-		return exitError
-	}
-
-	var findings []check.Finding
-	failed := false
-	for _, c := range selected {
-		got, err := c.Check(env)
-		if err != nil {
-			fmt.Fprintf(stderr, "keyward: %s: %v\n", c.Name(), err)
-			failed = true
-			continue
-		}
-		findings = append(findings, got...)
-	}
-	report.Sort(findings)
-
-	shown := findings[:0:0]
-	for _, f := range findings {
-		if f.Severity >= floor {
-			shown = append(shown, f)
-		}
-	}
-	if *asJSON {
-		err = report.JSON(stdout, shown)
-	} else {
-		err = report.Text(stdout, shown, env.Home, env.Now())
-		if hidden := len(findings) - len(shown); err == nil && hidden > 0 {
-			_, err = fmt.Fprintf(stdout, "(%d finding(s) below %s hidden; --min-severity info shows them)\n", hidden, floor)
-		}
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, "keyward:", err)
-		return exitError
-	}
-
-	if failed {
-		return exitError
-	}
-	if threshold >= 0 {
-		for _, f := range findings {
-			if f.Severity >= threshold {
-				return exitFindings
-			}
-		}
-	}
-	return exitOK
+func checkers() []check.Checker {
+	return []check.Checker{ssh.New(), aws.New(), az.New(), gcloud.New(), kube.New(), gh.New()}
 }
 
 func selectCheckers(only string) ([]check.Checker, error) {
@@ -174,4 +119,52 @@ func selectCheckers(only string) ([]check.Checker, error) {
 		selected = append(selected, c)
 	}
 	return selected, nil
+}
+
+// collect runs the selected checkers. A checker that fails is reported on
+// stderr and makes ok false; the others' findings are still returned.
+func (a *app) collect(only string) (findings []check.Finding, env check.Env, ok bool, err error) {
+	selected, err := selectCheckers(only)
+	if err != nil {
+		return nil, check.Env{}, false, err
+	}
+	env, err = check.HostEnv(runtime.GOOS)
+	if err != nil {
+		return nil, check.Env{}, false, err
+	}
+	ok = true
+	for _, c := range selected {
+		got, err := c.Check(env)
+		if err != nil {
+			fmt.Fprintf(a.stderr, "keyward: %s: %v\n", c.Name(), err)
+			ok = false
+			continue
+		}
+		findings = append(findings, got...)
+	}
+	report.Sort(findings)
+	return findings, env, ok, nil
+}
+
+func isTerminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// runAttached runs argv with the user's terminal, so the CLI can prompt.
+func runAttached(ctx context.Context, argv []string) error {
+	path, err := exec.LookPath(argv[0])
+	if err != nil {
+		return fmt.Errorf("%s is not on PATH", argv[0])
+	}
+	cmd := exec.CommandContext(ctx, path, argv[1:]...) //nolint:gosec // argv comes from keyward's own fixed actions, not from input
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return fmt.Errorf("%s exited with status %d", argv[0], exit.ExitCode())
+		}
+		return err
+	}
+	return nil
 }
