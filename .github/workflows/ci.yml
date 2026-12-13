@@ -35,6 +35,10 @@ jobs:
       - name: Go
         run: "mise run lint:go ::: test:go ::: build"
 
+      - name: Vulnerabilities
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        run: mise run vuln:go
+
       - name: Lint GitHub Actions
         if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
         run: mise run lint:gha
