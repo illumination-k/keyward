@@ -303,7 +303,7 @@ func configFindings(config []directive) []check.Finding {
 		case "forwardagent":
 			if v != "no" {
 				add(d, "ssh.forward-agent", "ForwardAgent lets the remote host use your loaded keys while you are connected,",
-					"enable it only for the hosts that need it, or use ProxyJump instead")
+					"use ProxyJump to reach hosts behind a bastion; if you must forward, load keys with ssh-add -h so they only sign for named destinations")
 			}
 		case "stricthostkeychecking":
 			if v == "no" || v == "off" {

@@ -43,6 +43,7 @@ func (Checker) Check(env check.Env) ([]check.Finding, error) {
 		findings = append(findings, fs...)
 	}
 	findings = append(findings, ssoCache(env)...)
+	findings = append(findings, loginCache(env)...)
 	for _, d := range []string{"cli", "boto"} {
 		findings = append(findings, roleCache(env, env.Path(".aws", d, "cache"))...)
 	}
@@ -165,6 +166,64 @@ func ssoCache(env check.Env) []check.Finding {
 				findings = append(findings, stale(path, "expired SSO token or client registration", exp))
 			}
 		}
+	}
+	return findings
+}
+
+// loginToken is a file under ~/.aws/login/cache, written by `aws login`
+// (CLI 2.32+). It holds 15-minute session credentials plus a refresh token
+// and the DPoP private key the token is bound to, so the file alone is
+// enough to keep minting credentials for the rest of the console session.
+type loginToken struct {
+	AccessToken struct {
+		AccessKeyID secret.Value `json:"accessKeyId"`
+		ExpiresAt   string       `json:"expiresAt"`
+	} `json:"accessToken"`
+	RefreshToken secret.Value `json:"refreshToken"`
+	DPoPKey      secret.Value `json:"dpopKey"`
+}
+
+// loginSessionMax is the longest an `aws login` session lasts: the refresh
+// token cannot outlive it.
+const loginSessionMax = 12 * time.Hour
+
+func loginCache(env check.Env) []check.Finding {
+	dir := env.DirFromEnv("AWS_LOGIN_CACHE_DIRECTORY", ".aws", "login", "cache")
+	paths, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	now := env.Now()
+	var findings []check.Finding
+	for _, path := range paths {
+		var t loginToken
+		if ok, err := check.ReadJSON(path, &t); !ok || err != nil || !t.AccessToken.AccessKeyID.Present() {
+			continue
+		}
+		exp, known := check.ParseTime(t.AccessToken.ExpiresAt)
+		if !t.RefreshToken.Present() {
+			if known && !exp.After(now) {
+				findings = append(findings, stale(path, "expired aws login credentials", exp))
+			}
+			continue
+		}
+		// The access token is renewed every 15 minutes while the session is
+		// in use, so an access token older than the longest session means
+		// the refresh token is dead too.
+		if known && !exp.Add(loginSessionMax).After(now) {
+			findings = append(findings, stale(path, "aws login session past its 12-hour limit", exp))
+			continue
+		}
+		detail := "aws login refresh token in plaintext; it mints new credentials for up to 12 hours"
+		if t.DPoPKey.Present() {
+			detail += " (its DPoP key is in the same file)"
+		}
+		findings = append(findings, check.Finding{
+			Tool:        tool,
+			ID:          "aws.login-refresh-token",
+			Severity:    check.Medium,
+			Path:        path,
+			Detail:      detail,
+			Remediation: "aws logout --all when done; it only deletes the cache, so a copied file stays valid until the session ends",
+			Action:      check.Command("aws", "logout", "--all"),
+		})
 	}
 	return findings
 }

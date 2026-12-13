@@ -15,8 +15,9 @@ import (
 // credentialName matches field names and struct tags that hold a credential.
 var credentialName = regexp.MustCompile(`(?i)token|secret|passw|private.?key|key.?data|access.?key|credential`)
 
-// pathFields hold file paths that point at credentials, not credentials.
-var pathFields = map[string]bool{"TokenFile": true, "ClientKey": true}
+// pathFields hold file paths that point at credentials, or settings about
+// them, not credentials.
+var pathFields = map[string]bool{"TokenFile": true, "ClientKey": true, "CredentialPluginPolicy": true}
 
 // TestCredentialFieldsAreSecretValues fails when a decoded struct field that
 // looks like a credential is a plain string or byte slice: such a field keeps

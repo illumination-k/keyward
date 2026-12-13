@@ -17,7 +17,7 @@ func (a *app) scan(args []string) int {
 		fs.PrintDefaults()
 	}
 	asJSON := fs.Bool("json", false, "print findings as JSON")
-	only := fs.String("tools", "", "comma-separated tools to check (default: all of ssh,aws,az,gcloud,kubectl,gh,git)")
+	only := fs.String("tools", "", "comma-separated tools to check (default: all of ssh,aws,az,gcloud,kubectl,gh,git,docker,npm,cargo,pypi)")
 	failOn := fs.String("fail-on", "high", "exit 1 when a finding is at least this severe: high, medium, low, info or none")
 	minSev := fs.String("min-severity", "low", "hide findings less severe than this: high, medium, low or info")
 	if err := fs.Parse(args); err != nil {

@@ -16,10 +16,14 @@ import (
 	"github.com/illumination-k/keyward/internal/check"
 	"github.com/illumination-k/keyward/internal/checkers/aws"
 	"github.com/illumination-k/keyward/internal/checkers/az"
+	"github.com/illumination-k/keyward/internal/checkers/cargo"
+	"github.com/illumination-k/keyward/internal/checkers/docker"
 	"github.com/illumination-k/keyward/internal/checkers/gcloud"
 	"github.com/illumination-k/keyward/internal/checkers/gh"
 	"github.com/illumination-k/keyward/internal/checkers/git"
 	"github.com/illumination-k/keyward/internal/checkers/kube"
+	"github.com/illumination-k/keyward/internal/checkers/npm"
+	"github.com/illumination-k/keyward/internal/checkers/pypi"
 	"github.com/illumination-k/keyward/internal/checkers/ssh"
 	"github.com/illumination-k/keyward/internal/clean"
 	"github.com/illumination-k/keyward/internal/report"
@@ -98,7 +102,7 @@ func (a *app) errorf(format string, args ...any) int {
 }
 
 func checkers() []check.Checker {
-	return []check.Checker{ssh.New(), aws.New(), az.New(), gcloud.New(), kube.New(), gh.New(), git.New()}
+	return []check.Checker{ssh.New(), aws.New(), az.New(), gcloud.New(), kube.New(), gh.New(), git.New(), docker.New(), npm.New(), cargo.New(), pypi.New()}
 }
 
 func selectCheckers(only string) ([]check.Checker, error) {

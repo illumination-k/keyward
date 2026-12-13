@@ -72,3 +72,22 @@ func TestConfigWithoutKeysIsQuiet(t *testing.T) {
 	checktest.WriteMode(t, env, "cfg", "[default]\nregion = us-east-1\n", 0o644)
 	checktest.Equal(t, checktest.IDs(t, New(), env), []string{})
 }
+
+func TestLoginCache(t *testing.T) {
+	env := checktest.Env(t, "darwin", nil)
+	// Fixed now is 2026-06-01T00:00:00Z.
+	checktest.Write(t, env, ".aws/login/cache/live.json", `{"accessToken":{"accessKeyId":"ASIA","secretAccessKey":"s","sessionToken":"t","expiresAt":"2026-05-31T20:00:00Z"},"refreshToken":"r","dpopKey":"-----BEGIN EC PRIVATE KEY-----","clientId":"c"}`)
+	checktest.Write(t, env, ".aws/login/cache/dead.json", `{"accessToken":{"accessKeyId":"ASIA","expiresAt":"2026-05-31T11:00:00Z"},"refreshToken":"r","dpopKey":"k"}`)
+	checktest.Write(t, env, ".aws/login/cache/other.json", `{"startUrl":"x"}`)
+	checktest.Equal(t, checktest.IDs(t, New(), env), []string{
+		"aws.login-refresh-token .aws/login/cache/live.json",
+		"aws.stale-cache .aws/login/cache/dead.json",
+	})
+}
+
+func TestLoginCacheDirFromEnv(t *testing.T) {
+	env := checktest.Env(t, "linux", map[string]string{"AWS_LOGIN_CACHE_DIRECTORY": "$HOME/lc"})
+	checktest.Write(t, env, "lc/a.json", `{"accessToken":{"accessKeyId":"ASIA","expiresAt":"2026-06-01T00:10:00Z"},"refreshToken":"r"}`)
+	checktest.Write(t, env, ".aws/login/cache/ignored.json", `{"accessToken":{"accessKeyId":"ASIA","expiresAt":"2026-06-01T00:10:00Z"},"refreshToken":"r"}`)
+	checktest.Equal(t, checktest.IDs(t, New(), env), []string{"aws.login-refresh-token lc/a.json"})
+}

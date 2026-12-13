@@ -1,6 +1,7 @@
 [tools]
 go = "1.27.5"
 "aqua:golangci/golangci-lint" = "2.15.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 
 # GitHub Actions linters
 actionlint = "1.7.12"
@@ -25,6 +26,10 @@ run = "golangci-lint run"
 description = "Run Go tests"
 run = "go test ./..."
 
+[tasks."vuln:go"]
+description = "Report known vulnerabilities reachable from the code (Go toolchain and modules)"
+run = "govulncheck ./..."
+
 [tasks."build"]
 description = "Build the keyward binary"
 run = "go build -o bin/keyward ./cmd/keyward"
@@ -44,4 +49,4 @@ run = "trufflehog git file://. --only-verified --fail --no-update"
 
 [tasks."ci"]
 description = "Everything CI runs"
-depends = ["lint:go", "test:go", "build", "lint:gha"]
+depends = ["lint:go", "test:go", "vuln:go", "build", "lint:gha"]

@@ -56,6 +56,7 @@ func TestCheck(t *testing.T) {
 		"kube.static-credential-local .kube/config", // desktop
 		"kube.static-credential .kube/config",       // shared: also used for prod
 		"kube.oidc-refresh-token .kube/config",
+		"kube.exec-plugin-policy-unset .kube/kuberc",
 	})
 }
 
@@ -90,4 +91,56 @@ clusters:
 	}
 	slices.Sort(got)
 	checktest.Equal(t, got, []string{`medium cluster "dev"`, `info cluster "kind"`})
+}
+
+const execConfig = `
+users:
+- name: a
+  user:
+    exec:
+      command: kubectl
+      args: [oidc-login, get-token, --oidc-issuer-url=https://dex.example.com, --token-cache-dir=~/tc]
+- name: b
+  user:
+    exec: {command: /usr/local/bin/gke-gcloud-auth-plugin}
+`
+
+func TestExecPluginPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name, kuberc string
+		envKuberc    string
+		want         []string
+	}{
+		{name: "no kuberc", want: []string{"kube.exec-plugin-policy-unset .kube/kuberc"}},
+		{name: "allow all", kuberc: "apiVersion: kubectl.config.k8s.io/v1beta1\nkind: Preference\ncredentialPluginPolicy: AllowAll\n", want: []string{"kube.exec-plugin-policy-unset .kube/kuberc"}},
+		{name: "allowlist", kuberc: "credentialPluginPolicy: Allowlist\ncredentialPluginAllowlist:\n- command: kubectl\n", want: []string{}},
+		{name: "kuberc off", envKuberc: "off", want: []string{"kube.exec-plugin-policy-unset KUBERC=off"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			vars := map[string]string{}
+			if tc.envKuberc != "" {
+				vars["KUBERC"] = tc.envKuberc
+			}
+			env := checktest.Env(t, "linux", vars)
+			checktest.Write(t, env, ".kube/config", execConfig)
+			if tc.kuberc != "" {
+				checktest.Write(t, env, ".kube/kuberc", tc.kuberc)
+			}
+			checktest.Equal(t, checktest.IDs(t, New(), env), tc.want)
+		})
+	}
+}
+
+func TestKubeloginCache(t *testing.T) {
+	env := checktest.Env(t, "linux", nil)
+	checktest.Write(t, env, ".kube/config", execConfig)
+	checktest.Write(t, env, ".kube/kuberc", "credentialPluginPolicy: DenyAll\n")
+	checktest.Write(t, env, ".kube/cache/oidc-login/abc", `{"id_token":"x","refresh_token":"r"}`)
+	checktest.Write(t, env, ".kube/cache/oidc-login/abc.lock", "")
+	checktest.Write(t, env, "tc/def", `{"id_token":"x"}`)
+	checktest.Write(t, env, ".kube/cache/discovery/x.json", "{}")
+	checktest.Equal(t, checktest.IDs(t, New(), env), []string{
+		"kube.kubelogin-file-cache .kube/cache/oidc-login/abc",
+		"kube.kubelogin-file-cache tc/def",
+	})
 }

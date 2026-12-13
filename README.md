@@ -17,7 +17,7 @@ go install github.com/illumination-k/keyward/cmd/keyward@latest
 keyward scan                      # table, findings of severity low and above
 keyward scan --min-severity info  # also list expired leftovers
 keyward scan --json               # for scripts
-keyward scan --tools ssh,aws      # only some tools
+keyward scan --tools ssh,aws      # only some tools (ssh,aws,az,gcloud,kubectl,gh,git,docker,npm,cargo,pypi)
 ```
 
 `scan` exits 1 when a finding is at least as severe as `--fail-on`
@@ -56,6 +56,7 @@ Deletion never follows symlinks and only removes regular files.
 | aws     | `aws.static-access-key`: long-lived access key in `~/.aws/credentials` or `~/.aws/config` | high |
 | aws     | `aws.temporary-credentials`: unexpired session credentials in `~/.aws/credentials` | medium |
 | aws     | `aws.sso-refresh-token`: SSO refresh token whose client registration is still valid | medium |
+| aws     | `aws.login-refresh-token`: `aws login` (CLI 2.32+) refresh token and DPoP key in `~/.aws/login/cache` | medium |
 | aws     | `aws.cached-role-credentials`: unexpired assume-role credentials in `~/.aws/{cli,boto}/cache` | low |
 | aws     | `aws.expired-temporary-credentials`, `aws.stale-cache`: expired leftovers | low / info |
 | az      | `az.plaintext-token-cache`: refresh tokens in `msal_token_cache.json` | high |
@@ -68,15 +69,22 @@ Deletion never follows symlinks and only removes regular files.
 | kubectl | `kube.oidc-refresh-token`: `auth-provider: oidc` caching a refresh token | high |
 | kubectl | `kube.static-credential-local`: the same, used only for a loopback cluster | info |
 | kubectl | `kube.insecure-skip-tls-verify`: TLS verification off for a cluster (info for loopback) | medium |
+| kubectl | `kube.kubelogin-file-cache`: kubelogin token cache on disk instead of the keyring | medium |
+| kubectl | `kube.exec-plugin-policy-unset`: exec plugins in use but no `credentialPluginPolicy` in kuberc (kubectl 1.35+) | low |
 | gh      | `gh.plaintext-token`: token in `hosts.yml` instead of the keychain | high |
 | git     | `git.plaintext-credentials`: a non-empty `~/.git-credentials` (or the store helper's `--file`) | high |
 | git     | `git.credential-helper-store`: `credential.helper store` in the global git config | medium |
+| docker  | `docker.plaintext-auth`: registry `auth` / `identitytoken` in `config.json` instead of a credential helper | high |
+| npm     | `npm.plaintext-token`: `_authToken`, `_auth` or `_password` in the user `.npmrc` (`${VAR}` references are fine) | high |
+| cargo   | `cargo.plaintext-token`: token in `credentials.toml` instead of a keychain credential provider | high |
+| pypi    | `pypi.plaintext-token`: `password` in `~/.pypirc` | high |
 | all     | `file.permissive-mode`: a credential file readable by other users | medium |
 
 keyward honours `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`,
-`AZURE_CONFIG_DIR` (and still inspects `~/.azure`), `CLOUDSDK_CONFIG`,
-`GOOGLE_APPLICATION_CREDENTIALS`, `KUBECONFIG`, `GH_CONFIG_DIR`,
-`GIT_CONFIG_GLOBAL` and `XDG_CONFIG_HOME`.
+`AWS_LOGIN_CACHE_DIRECTORY`, `AZURE_CONFIG_DIR` (and still inspects
+`~/.azure`), `CLOUDSDK_CONFIG`, `GOOGLE_APPLICATION_CREDENTIALS`,
+`KUBECONFIG`, `KUBERC`, `GH_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`,
+`XDG_CONFIG_HOME`, `DOCKER_CONFIG`, `NPM_CONFIG_USERCONFIG` and `CARGO_HOME`.
 
 ## Development
 
