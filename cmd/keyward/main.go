@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
 	"strings"
 
 	"github.com/illumination-k/keyward/internal/check"
@@ -31,6 +32,18 @@ import (
 
 // version is overwritten at release time via -ldflags "-X main.version=...".
 var version = "dev"
+
+// buildVersion is the release version, or for `go install ...@v1.2.3` the
+// module version recorded in the binary.
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return strings.TrimPrefix(bi.Main.Version, "v")
+	}
+	return version
+}
 
 // Exit codes.
 const (
@@ -81,7 +94,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	}
 	switch args[0] {
 	case "version":
-		fmt.Fprintln(a.stdout, version)
+		fmt.Fprintln(a.stdout, buildVersion())
 		return exitOK
 	case "scan":
 		return a.scan(args[1:])

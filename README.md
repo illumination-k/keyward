@@ -9,10 +9,24 @@ are still dangerous, along with the settings that put them there in
 plaintext or expose them in transit. It reports where a credential is, what kind it is and
 when it expires — never its value.
 
-## Usage
+## Install
+
+Download an archive from [Releases](https://github.com/illumination-k/keyward/releases)
+and check that this repository's release workflow built it:
+
+```sh
+gh attestation verify keyward_*_darwin_arm64.tar.gz --repo illumination-k/keyward
+```
+
+or build it yourself:
 
 ```sh
 go install github.com/illumination-k/keyward/cmd/keyward@latest
+```
+
+## Usage
+
+```sh
 
 keyward scan                      # table, findings of severity low and above
 keyward scan --min-severity info  # also list expired leftovers
@@ -91,7 +105,19 @@ keyward honours `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`,
 ```sh
 mise install
 mise run ci
+mise run release:snapshot   # build the release archives into dist/ locally
 ```
+
+### Releasing
+
+```sh
+mise run release v0.1.0
+```
+
+This tags `main` and pushes the tag. `.github/workflows/release.yml` then
+builds the archives with GoReleaser in a job that holds only a read token,
+and a second job attests their build provenance and publishes the GitHub
+release with generated notes.
 
 ## License
 
